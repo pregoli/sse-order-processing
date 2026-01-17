@@ -1,0 +1,104 @@
+@baseUrl = http://localhost:5000
+@orderId = {{submitOrder.response.body.orderId}}
+
+### Submit a new order
+# @name submitOrder
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "customerName": "John Smith",
+  "addressLine1": "123 High Street",
+  "addressLine2": null,
+  "city": "London",
+  "postCode": "SW1A 1AA",
+  "country": "United Kingdom",
+  "totalAmount": 149.99,
+  "currency": "GBP"
+}
+
+### Get all orders
+GET {{baseUrl}}/api/orders
+
+### Get specific order
+GET {{baseUrl}}/api/orders/{{orderId}}
+
+### ============================================
+### STATE TRANSITIONS (execute in order)
+### ============================================
+
+### 1. Validate order (Submitted → Validated)
+PATCH {{baseUrl}}/api/orders/{{orderId}}
+Content-Type: application/json
+
+{
+  "status": "Validated"
+}
+
+### 2. Pay order (Validated → Paid)
+PATCH {{baseUrl}}/api/orders/{{orderId}}
+Content-Type: application/json
+
+{
+  "status": "Paid"
+}
+
+### 3. Ship order (Paid → Shipped)
+PATCH {{baseUrl}}/api/orders/{{orderId}}
+Content-Type: application/json
+
+{
+  "status": "Shipped"
+}
+
+### 4. Invoice order (Shipped → Invoiced)
+PATCH {{baseUrl}}/api/orders/{{orderId}}
+Content-Type: application/json
+
+{
+  "status": "Invoiced"
+}
+
+### 5. Complete order (Invoiced → Completed)
+PATCH {{baseUrl}}/api/orders/{{orderId}}
+Content-Type: application/json
+
+{
+  "status": "Completed"
+}
+
+### ============================================
+### ERROR CASES (for demo)
+### ============================================
+
+### Invalid transition: Skip to Paid (should fail)
+PATCH {{baseUrl}}/api/orders/{{orderId}}
+Content-Type: application/json
+
+{
+  "status": "Paid"
+}
+
+### Invalid status value
+PATCH {{baseUrl}}/api/orders/{{orderId}}
+Content-Type: application/json
+
+{
+  "status": "InvalidStatus"
+}
+
+### Non-existent order
+PATCH {{baseUrl}}/api/orders/00000000-0000-0000-0000-000000000000
+Content-Type: application/json
+
+{
+  "status": "Validated"
+}
+
+### ============================================
+### SSE STREAM (open in browser or use curl)
+### ============================================
+
+### Connect to SSE stream (use curl: curl -N http://localhost:5000/api/orders/{id}/stream)
+GET {{baseUrl}}/api/orders/{{orderId}}/stream
+Accept: text/event-stream

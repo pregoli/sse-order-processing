@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Order Processing - SSE Demo</title>
+    <style>
+        :root {
+            --bg-primary: #0f172a;
+            --bg-secondary: #1e293b;
+            --bg-tertiary: #334155;
+            --text-primary: #e2e8f0;
+            --text-secondary: #94a3b8;
+            --accent-blue: #3b82f6;
+            --accent-green: #10b981;
+            --accent-amber: #f59e0b;
+            --accent-purple: #8b5cf6;
+        }
+        
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            padding: 24px;
+        }
+        
+        .container { max-width: 900px; margin: 0 auto; }
+        
+        header {
+            text-align: center;
+            margin-bottom: 32px;
+            padding-bottom: 24px;
+            border-bottom: 1px solid var(--bg-tertiary);
+        }
+        
+        h1 { font-size: 28px; font-weight: 600; margin-bottom: 8px; }
+        h1 span { color: var(--accent-blue); }
+        .subtitle { color: var(--text-secondary); font-size: 14px; }
+        
+        .order-form {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+        
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+        
+        .form-group { display: flex; flex-direction: column; gap: 6px; }
+        .form-group.full-width { grid-column: 1 / -1; }
+        
+        label {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        input, select {
+            background: var(--bg-primary);
+            border: 1px solid var(--bg-tertiary);
+            border-radius: 6px;
+            padding: 10px 12px;
+            color: var(--text-primary);
+            font-size: 14px;
+        }
+        
+        input:focus, select:focus {
+            outline: none;
+            border-color: var(--accent-blue);
+        }
+        
+        .submit-btn {
+            background: var(--accent-blue);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background 0.2s;
+            width: 100%;
+        }
+        
+        .submit-btn:hover { background: #2563eb; }
+        .submit-btn:disabled { background: var(--bg-tertiary); cursor: not-allowed; }
+        
+        .order-tracker {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            padding: 24px;
+            display: none;
+        }
+        
+        .order-tracker.active { display: block; }
+        
+        .tracker-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--bg-tertiary);
+        }
+        
+        .order-id {
+            font-family: 'Monaco', monospace;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+        
+        .connection-status {
+            font-size: 11px;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-weight: 500;
+        }
+        
+        .connection-status.connected { background: var(--accent-green); color: white; }
+        .connection-status.disconnected { background: #ef4444; color: white; }
+        .connection-status.reconnecting { background: var(--accent-amber); color: white; }
+        
+        .timeline { position: relative; padding-left: 32px; }
+        
+        .timeline::before {
+            content: '';
+            position: absolute;
+            left: 11px;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: var(--bg-tertiary);
+        }
+        
+        .timeline-item {
+            position: relative;
+            padding-bottom: 24px;
+        }
+        
+        .timeline-item:last-child { padding-bottom: 0; }
+        
+        .timeline-marker {
+            position: absolute;
+            left: -32px;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            background: var(--bg-tertiary);
+            color: var(--text-secondary);
+            z-index: 1;
+        }
+        
+        .timeline-item.completed .timeline-marker {
+            background: var(--accent-green);
+            color: white;
+        }
+        
+        .timeline-item.active .timeline-marker {
+            background: var(--accent-blue);
+            color: white;
+            animation: pulse 1.5s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.5); }
+            50% { box-shadow: 0 0 0 8px rgba(59, 130, 246, 0); }
+        }
+        
+        .timeline-content h3 {
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+        
+        .timeline-content p {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+        
+        .timeline-content .meta {
+            font-size: 11px;
+            color: var(--text-secondary);
+            margin-top: 6px;
+            font-family: 'Monaco', monospace;
+        }
+        
+        .timeline-item.pending .timeline-content h3 { color: var(--text-secondary); }
+        
+        .summary {
+            margin-top: 24px;
+            padding-top: 16px;
+            border-top: 1px solid var(--bg-tertiary);
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+        }
+        
+        .summary-item {
+            text-align: center;
+            padding: 12px;
+            background: var(--bg-primary);
+            border-radius: 8px;
+        }
+        
+        .summary-item .value {
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--accent-blue);
+        }
+        
+        .summary-item .label {
+            font-size: 11px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            margin-top: 4px;
+        }
+        
+        .new-order-btn {
+            margin-top: 20px;
+            background: transparent;
+            border: 1px solid var(--accent-blue);
+            color: var(--accent-blue);
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            width: 100%;
+        }
+        
+        .new-order-btn:hover { background: rgba(59, 130, 246, 0.1); }
+        
+        .track-divider {
+            display: flex;
+            align-items: center;
+            margin: 20px 0;
+            color: var(--text-secondary);
+            font-size: 12px;
+        }
+        
+        .track-divider::before,
+        .track-divider::after {
+            content: '';
+            flex: 1;
+            height: 1px;
+            background: var(--bg-tertiary);
+        }
+        
+        .track-divider span {
+            padding: 0 12px;
+        }
+        
+        .track-order {
+            display: flex;
+            gap: 8px;
+        }
+        
+        .track-order input {
+            flex: 1;
+            font-family: 'Monaco', monospace;
+            font-size: 12px;
+        }
+        
+        .track-btn {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        
+        .track-btn:hover { background: #475569; }
+        
+        .demo-hint {
+            margin-top: 16px;
+            padding: 12px;
+            background: var(--bg-primary);
+            border-radius: 8px;
+            border-left: 3px solid var(--accent-amber);
+        }
+        
+        .demo-hint p {
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+        }
+        
+        .demo-hint code {
+            display: block;
+            font-size: 11px;
+            color: var(--accent-blue);
+            font-family: 'Monaco', monospace;
+            margin: 4px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📦 <span>SSE</span> Order Processing</h1>
+            <p class="subtitle">Real-time order updates with Server-Sent Events in .NET 10</p>
+        </header>
+        
+        <div class="order-form" id="orderForm">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>Customer Name</label>
+                    <input type="text" id="customerName" value="John Smith" required>
+                </div>
+                <div class="form-group">
+                    <label>Total Amount (£)</label>
+                    <input type="number" id="totalAmount" value="149.99" step="0.01" min="0.01" required>
+                </div>
+                <div class="form-group full-width">
+                    <label>Address Line 1</label>
+                    <input type="text" id="addressLine1" value="123 High Street" required>
+                </div>
+                <div class="form-group">
+                    <label>City</label>
+                    <input type="text" id="city" value="London" required>
+                </div>
+                <div class="form-group">
+                    <label>Post Code</label>
+                    <input type="text" id="postCode" value="SW1A 1AA" required>
+                </div>
+            </div>
+            <button class="submit-btn" id="submitBtn" onclick="submitOrder()">
+                Submit Order
+            </button>
+            
+            <div class="track-divider">
+                <span>or track existing order</span>
+            </div>
+            
+            <div class="track-order">
+                <input type="text" id="trackOrderId" placeholder="Enter Order ID...">
+                <button class="track-btn" onclick="trackOrder()">Track</button>
+            </div>
+        </div>
+        
+        <div class="order-tracker" id="orderTracker">
+            <div class="tracker-header">
+                <div>
+                    <h2 id="customerNameDisplay">Order for John Smith</h2>
+                    <div class="order-id" id="orderIdDisplay">ID: ---</div>
+                </div>
+                <span class="connection-status connected" id="connectionStatus">Connected</span>
+            </div>
+            
+            <div class="timeline" id="timeline">
+                <div class="timeline-item pending" data-status="Submitted">
+                    <div class="timeline-marker">1</div>
+                    <div class="timeline-content">
+                        <h3>Submitted</h3>
+                        <p>Order received</p>
+                        <div class="meta" id="meta-Submitted"></div>
+                    </div>
+                </div>
+                <div class="timeline-item pending" data-status="Validated">
+                    <div class="timeline-marker">2</div>
+                    <div class="timeline-content">
+                        <h3>Validated</h3>
+                        <p>Inventory & fraud checks</p>
+                        <div class="meta" id="meta-Validated"></div>
+                    </div>
+                </div>
+                <div class="timeline-item pending" data-status="Paid">
+                    <div class="timeline-marker">3</div>
+                    <div class="timeline-content">
+                        <h3>Paid</h3>
+                        <p>Payment processed</p>
+                        <div class="meta" id="meta-Paid"></div>
+                    </div>
+                </div>
+                <div class="timeline-item pending" data-status="Shipped">
+                    <div class="timeline-marker">4</div>
+                    <div class="timeline-content">
+                        <h3>Shipped</h3>
+                        <p>Dispatched to carrier</p>
+                        <div class="meta" id="meta-Shipped"></div>
+                    </div>
+                </div>
+                <div class="timeline-item pending" data-status="Invoiced">
+                    <div class="timeline-marker">5</div>
+                    <div class="timeline-content">
+                        <h3>Invoiced</h3>
+                        <p>Invoice generated</p>
+                        <div class="meta" id="meta-Invoiced"></div>
+                    </div>
+                </div>
+                <div class="timeline-item pending" data-status="Completed">
+                    <div class="timeline-marker">✓</div>
+                    <div class="timeline-content">
+                        <h3>Completed</h3>
+                        <p>Order fulfilled</p>
+                        <div class="meta" id="meta-Completed"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="demo-hint" id="demoHint">
+                <p>💡 <strong>Demo Mode:</strong> Trigger state changes via PATCH:</p>
+                <code>PATCH /api/orders/{id}</code>
+                <code style="color: var(--text-secondary);">{ "status": "Validated" }</code>
+                <code style="color: var(--text-secondary);">{ "status": "Paid" }</code>
+                <code style="color: var(--text-secondary);">{ "status": "Shipped" }</code>
+                <code style="color: var(--text-secondary);">{ "status": "Invoiced" }</code>
+                <code style="color: var(--text-secondary);">{ "status": "Completed" }</code>
+            </div>
+            
+            <div class="summary" id="summary" style="display: none;">
+                <div class="summary-item">
+                    <div class="value" id="summaryAmount">£0.00</div>
+                    <div class="label">Total</div>
+                </div>
+                <div class="summary-item">
+                    <div class="value" id="summaryTracking">---</div>
+                    <div class="label">Tracking</div>
+                </div>
+                <div class="summary-item">
+                    <div class="value" id="summaryTime">---</div>
+                    <div class="label">Processing Time</div>
+                </div>
+            </div>
+            
+            <button class="new-order-btn" onclick="resetForm()">+ Place Another Order</button>
+        </div>
+    </div>
+
+    <script>
+        let eventSource = null;
+        let currentOrderId = null;
+        const completedStatuses = new Set();
+        const statusFlow = ['Submitted', 'Validated', 'Paid', 'Shipped', 'Invoiced', 'Completed'];
+
+        // Initialize - check for existing order on page load
+        window.addEventListener('load', async () => {
+            const savedOrderId = localStorage.getItem('currentOrderId');
+            if (savedOrderId) {
+                currentOrderId = savedOrderId;
+                const success = await loadExistingOrder(savedOrderId);
+                if (!success) {
+                    currentOrderId = null;
+                }
+            }
+        });
+
+        async function loadExistingOrder(orderId) {
+            try {
+                const response = await fetch(`/api/orders/${orderId}`);
+                if (!response.ok) {
+                    localStorage.removeItem('currentOrderId');
+                    return false;
+                }
+                
+                const order = await response.json();
+                
+                // Show tracker UI
+                document.getElementById('orderForm').style.display = 'none';
+                document.getElementById('orderTracker').classList.add('active');
+                document.getElementById('customerNameDisplay').textContent = `Order for ${order.customerName}`;
+                document.getElementById('orderIdDisplay').textContent = `ID: ${order.id}`;
+                document.getElementById('summaryAmount').textContent = `£${order.totalAmount.toFixed(2)}`;
+                
+                // Mark completed statuses based on current state
+                const currentIndex = statusFlow.indexOf(order.status);
+                
+                statusFlow.forEach((status, index) => {
+                    if (index <= currentIndex) {
+                        completedStatuses.add(status);
+                    }
+                });
+                
+                // Update timeline visually
+                document.querySelectorAll('.timeline-item').forEach(item => {
+                    const itemStatus = item.dataset.status;
+                    const itemIndex = statusFlow.indexOf(itemStatus);
+                    
+                    if (itemIndex <= currentIndex) {
+                        item.classList.remove('pending', 'active');
+                        item.classList.add('completed');
+                    } else if (itemIndex === currentIndex + 1) {
+                        item.classList.remove('pending', 'completed');
+                        item.classList.add('active');
+                    }
+                });
+                
+                // If not completed, reconnect to SSE for remaining updates
+                if (order.status !== 'Completed') {
+                    connectToStream(orderId);
+                } else {
+                    document.getElementById('summary').style.display = 'grid';
+                    document.getElementById('demoHint').style.display = 'none';
+                    if (order.trackingNumber) {
+                        document.getElementById('summaryTracking').textContent = order.trackingNumber;
+                    }
+                    updateConnectionStatus('disconnected');
+                }
+                
+                return true;
+                
+            } catch (error) {
+                console.error('Failed to load order:', error);
+                localStorage.removeItem('currentOrderId');
+                return false;
+            }
+        }
+
+        async function trackOrder() {
+            const orderIdInput = document.getElementById('trackOrderId');
+            const orderId = orderIdInput.value.trim();
+            
+            if (!orderId) {
+                alert('Please enter an Order ID');
+                return;
+            }
+            
+            // Validate GUID format
+            const guidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+            if (!guidRegex.test(orderId)) {
+                alert('Invalid Order ID format');
+                return;
+            }
+            
+            currentOrderId = orderId;
+            localStorage.setItem('currentOrderId', orderId);
+            
+            const success = await loadExistingOrder(orderId);
+            if (!success) {
+                alert('Order not found');
+                localStorage.removeItem('currentOrderId');
+                currentOrderId = null;
+            }
+        }
+
+        async function submitOrder() {
+            const btn = document.getElementById('submitBtn');
+            btn.disabled = true;
+            btn.textContent = 'Submitting...';
+
+            const order = {
+                customerName: document.getElementById('customerName').value,
+                addressLine1: document.getElementById('addressLine1').value,
+                addressLine2: null,
+                city: document.getElementById('city').value,
+                postCode: document.getElementById('postCode').value,
+                country: 'United Kingdom',
+                totalAmount: parseFloat(document.getElementById('totalAmount').value),
+                currency: 'GBP'
+            };
+
+            try {
+                const response = await fetch('/api/orders', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(order)
+                });
+
+                if (!response.ok) throw new Error('Failed to submit order');
+
+                const result = await response.json();
+                currentOrderId = result.orderId;
+                
+                // Persist order ID for page refresh
+                localStorage.setItem('currentOrderId', result.orderId);
+
+                // Update UI
+                document.getElementById('orderForm').style.display = 'none';
+                document.getElementById('orderTracker').classList.add('active');
+                document.getElementById('customerNameDisplay').textContent = `Order for ${result.customerName}`;
+                document.getElementById('orderIdDisplay').textContent = `ID: ${result.orderId}`;
+                document.getElementById('summaryAmount').textContent = `£${result.totalAmount.toFixed(2)}`;
+
+                // Connect to SSE stream
+                connectToStream(result.orderId);
+
+            } catch (error) {
+                console.error('Error:', error);
+                alert('Failed to submit order');
+                btn.disabled = false;
+                btn.textContent = 'Submit Order';
+            }
+        }
+
+        function connectToStream(orderId) {
+            // Close existing connection if any
+            if (eventSource) {
+                eventSource.close();
+            }
+
+            eventSource = new EventSource(`/api/orders/${orderId}/stream`);
+
+            eventSource.onopen = () => {
+                updateConnectionStatus('connected');
+            };
+
+            eventSource.onerror = () => {
+                if (eventSource.readyState === EventSource.CLOSED) {
+                    updateConnectionStatus('disconnected');
+                } else {
+                    updateConnectionStatus('reconnecting');
+                }
+            };
+
+            // Listen to all order event types
+            const eventTypes = [
+                'OrderSubmitted', 'OrderValidated', 'OrderPaid',
+                'OrderShipped', 'OrderInvoiced', 'OrderCompleted'
+            ];
+
+            eventTypes.forEach(eventType => {
+                eventSource.addEventListener(eventType, (e) => {
+                    const data = JSON.parse(e.data);
+                    handleOrderEvent(data);
+                });
+            });
+        }
+
+        function handleOrderEvent(event) {
+            const status = event.status;
+            completedStatuses.add(status);
+
+            // Update timeline
+            document.querySelectorAll('.timeline-item').forEach(item => {
+                const itemStatus = item.dataset.status;
+                
+                if (completedStatuses.has(itemStatus)) {
+                    item.classList.remove('pending', 'active');
+                    item.classList.add('completed');
+                } else if (getNextStatus(status) === itemStatus) {
+                    item.classList.remove('pending', 'completed');
+                    item.classList.add('active');
+                }
+            });
+
+            // Update meta information
+            const metaEl = document.getElementById(`meta-${status}`);
+            if (metaEl) {
+                metaEl.textContent = formatEventMeta(event);
+            }
+
+            // Update summary for specific events
+            if (event.eventType === 'OrderShipped') {
+                document.getElementById('summaryTracking').textContent = event.data.trackingNumber;
+            }
+
+            if (event.eventType === 'OrderCompleted') {
+                const seconds = (event.data.processingTimeMs / 1000).toFixed(1);
+                document.getElementById('summaryTime').textContent = `${seconds}s`;
+                document.getElementById('summary').style.display = 'grid';
+                document.getElementById('demoHint').style.display = 'none';
+                
+                // Close SSE connection - order is complete
+                if (eventSource) {
+                    eventSource.close();
+                }
+            }
+        }
+
+        function getNextStatus(currentStatus) {
+            const idx = statusFlow.indexOf(currentStatus);
+            return idx < statusFlow.length - 1 ? statusFlow[idx + 1] : null;
+        }
+
+        function formatEventMeta(event) {
+            const time = new Date(event.occurredAt).toLocaleTimeString();
+            const data = event.data;
+            
+            switch (event.eventType) {
+                case 'OrderSubmitted':
+                    return `${time} • ${data.currency} ${data.totalAmount.toFixed(2)}`;
+                case 'OrderValidated':
+                    return `${time} • ${data.message}`;
+                case 'OrderPaid':
+                    return `${time} • Ref: ${data.paymentReference}`;
+                case 'OrderShipped':
+                    return `${time} • ${data.carrier}: ${data.trackingNumber}`;
+                case 'OrderInvoiced':
+                    return `${time} • ${data.invoiceNumber}`;
+                case 'OrderCompleted':
+                    return `${time} • Total: ${(data.processingTimeMs / 1000).toFixed(1)}s`;
+                default:
+                    return time;
+            }
+        }
+
+        function updateConnectionStatus(status) {
+            const el = document.getElementById('connectionStatus');
+            el.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+            el.className = 'connection-status ' + status;
+        }
+
+        function resetForm() {
+            if (eventSource) {
+                eventSource.close();
+            }
+            
+            // Clear persisted order
+            localStorage.removeItem('currentOrderId');
+            
+            currentOrderId = null;
+            completedStatuses.clear();
+            
+            // Reset timeline
+            document.querySelectorAll('.timeline-item').forEach(item => {
+                item.classList.remove('completed', 'active');
+                item.classList.add('pending');
+            });
+            
+            document.querySelectorAll('[id^="meta-"]').forEach(el => {
+                el.textContent = '';
+            });
+            
+            document.getElementById('summary').style.display = 'none';
+            document.getElementById('demoHint').style.display = 'block';
+            document.getElementById('orderTracker').classList.remove('active');
+            document.getElementById('orderForm').style.display = 'block';
+            document.getElementById('submitBtn').disabled = false;
+            document.getElementById('submitBtn').textContent = 'Submit Order';
+            document.getElementById('trackOrderId').value = '';
+        }
+    </script>
+</body>
+</html>
